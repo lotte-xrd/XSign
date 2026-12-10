@@ -288,7 +288,10 @@ struct LocalSigningService: SigningService {
                 customIdentifier: bundleID,
                 customName: name,
                 customVersion: version,
-                removeProvision: true // = grava o embedded.mobileprovision
+                removeProvision: true, // = grava o embedded.mobileprovision
+                // O zsign.mm chama este bloco sempre, sem checar se ele existe:
+                // sem um bloco, o app fechava no fim de toda assinatura.
+                completion: { _ in }
             )
             if ok { return true }
         }
