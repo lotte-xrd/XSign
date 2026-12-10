@@ -282,7 +282,9 @@ final class LocalInstallServer: @unchecked Sendable {
             return sendStatus(connection, 500, "Internal Server Error")
         }
         transferStarted()
-        connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] error in
+        // isComplete: false, senão o iOS fecha o envio logo depois do cabeçalho.
+        connection.send(content: Data(response.utf8), contentContext: .defaultMessage, isComplete: false,
+                        completion: .contentProcessed { [weak self] error in
             guard let self else { return }
             if error != nil {
                 try? handle.close()

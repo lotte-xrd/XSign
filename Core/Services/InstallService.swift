@@ -22,9 +22,10 @@ struct OTAInstallService: InstallService {
 
     func openInstallURL(_ installURLString: String) async throws {
         // Assinado no iPhone: a IPA sai do servidor local do próprio app.
-        let resolved = LocalInstall.isLocal(installURLString)
-            ? try await LocalInstall.itmsURL(for: installURLString).absoluteString
-            : installURLString
+        var resolved = installURLString
+        if LocalInstall.isLocal(installURLString) {
+            resolved = try await LocalInstall.itmsURL(for: installURLString).absoluteString
+        }
         guard let url = URL(string: resolved) else {
             throw NSError(
                 domain: "XSign.Install",
