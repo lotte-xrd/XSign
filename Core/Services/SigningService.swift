@@ -457,12 +457,12 @@ struct RemoteSigningService: SigningService {
         }
     }
 
-    /// Partes enviadas ao mesmo tempo no começo do envio.
-    static let initialChunkWindow = 2
-    /// Mais partes que isso ao mesmo tempo não acelera (a conexão já está cheia).
-    static let maxChunkWindow = 8
-    /// Quanto cada parte deve levar: bem abaixo dos ~100 s em que o Cloudflare corta.
-    static let targetChunkSeconds: Double = 30
+    /// Partes no ar ao mesmo tempo. Em 4G/Wi-Fi fraco, muitas conexões juntas
+    /// derrubam a velocidade total (medido num iPhone: 2 partes ≈ 1 MB/s, 8 partes
+    /// ≈ 160 KB/s) e cada parte passa dos ~100 s em que o Cloudflare corta (HTTP 524).
+    static let chunkWindow = 2
+    /// Tentativas de cada parte antes de desistir do envio.
+    static let maxChunkAttempts = 8
 
     /// Envia o .ipa em partes (o Cloudflare recusa pedidos acima de 100 MB e
     /// corta pedidos que ficam abertos mais de ~100 s). As partes que já estão no
@@ -508,39 +508,43 @@ struct RemoteSigningService: SigningService {
         reporter.report(sent: 0, expected: size)
 
         let started = Date()
-        // Poucas partes no ar de cada vez. Com todas juntas, a banda é dividida entre
-        // elas e cada parte fica aberta pelo envio inteiro; numa conexão lenta isso
-        // passa dos ~100 s do Cloudflare e todas caem com HTTP 524. Começa com
-        // `initialChunkWindow` e ajusta pela velocidade medida para que cada parte
-        // leve uns `targetChunkSeconds`.
-        try await withThrowingTaskGroup(of: TimeInterval.self) { group in
-            func chunkTask(_ index: Int) -> @Sendable () async throws -> TimeInterval {
-                let file = files[index]
-                let expected = min(chunkSize, size - Int64(index) * chunkSize)
-                return {
-                    let begin = Date()
-                    try await Self.uploadChunk(index: index, file: file, expected: expected, jobID: job.id,
-                                               request: r, progress: progress, reporter: reporter, emitter: emitter)
-                    return Date().timeIntervalSince(begin)
+        // Poucas partes no ar de cada vez (`chunkWindow`). Cada tarefa do grupo é
+        // UMA tentativa de uma parte: a que falha volta para a frente da fila, e a
+        // partir daí só 1 parte fica no ar (a conexão não está aguentando).
+        try await withThrowingTaskGroup(of: (Int, String?).self) { group in
+            var pending = Array(0..<count)
+            var attempts = [Int](repeating: 0, count: count)
+            var window = min(Self.chunkWindow, count)
+            var inFlight = 0
+            while true {
+                while inFlight < window, !pending.isEmpty {
+                    let index = pending.removeFirst()
+                    attempts[index] += 1
+                    let attempt = attempts[index]
+                    let file = files[index]
+                    let expected = min(chunkSize, size - Int64(index) * chunkSize)
+                    group.addTask {
+                        if attempt > 1 {
+                            try await Task.sleep(nanoseconds: UInt64(min(attempt - 1, 4)) * 3_000_000_000)
+                        }
+                        let failure = try await Self.uploadChunkOnce(
+                            index: index, file: file, expected: expected, jobID: job.id,
+                            request: r, progress: progress, reporter: reporter
+                        )
+                        return (index, failure)
+                    }
+                    inFlight += 1
                 }
-            }
-            var window = min(Self.initialChunkWindow, count)
-            var next = 0
-            var finished = 0
-            while next < window {
-                group.addTask(operation: chunkTask(next))
-                next += 1
-            }
-            while let seconds = try await group.next() {
-                // Banda total ≈ partes no ar × tamanho da parte ÷ tempo de uma parte.
-                let inFlight = Double(max(next - finished, 1))
-                let bytesPerSecond = inFlight * Double(chunkSize) / max(seconds, 0.5)
-                let ideal = Int(Self.targetChunkSeconds * bytesPerSecond / Double(chunkSize))
-                window = min(max(ideal, 1), Self.maxChunkWindow)
-                finished += 1
-                while next < count && next - finished < window {
-                    group.addTask(operation: chunkTask(next))
-                    next += 1
+                guard let result = try await group.next() else { break }
+                inFlight -= 1
+                let (index, failure) = result
+                if let failure {
+                    if attempts[index] >= Self.maxChunkAttempts {
+                        throw SignFailure(step: .upload, message: L.tr("signlog.error.chunk", index + 1, failure))
+                    }
+                    emitter.log(L.tr("signlog.upload.retry", index + 1, failure), .warning)
+                    window = 1
+                    pending.insert(index, at: 0)
                 }
             }
         }
@@ -550,16 +554,17 @@ struct RemoteSigningService: SigningService {
         emitter.fraction(uploadTop)
     }
 
-    private static func uploadChunk(
+    /// Uma tentativa de enviar uma parte. Devolve nil se chegou, ou o motivo da
+    /// falha (para tentar de novo). Lança erro só quando não adianta tentar de novo.
+    private static func uploadChunkOnce(
         index: Int,
         file: URL,
         expected: Int64,
         jobID: String,
         request r: ServerSignRequest,
         progress: ChunkProgress,
-        reporter: UploadProgressDelegate,
-        emitter: SignEmitter
-    ) async throws {
+        reporter: UploadProgressDelegate
+    ) async throws -> String? {
         guard let url = URL(string: "\(r.base)/api/xsign/v2/jobs/\(jobID)/chunks/\(index)") else {
             throw SignFailure(step: .upload, message: L.tr("signlog.error.badServer"))
         }
@@ -568,46 +573,37 @@ struct RemoteSigningService: SigningService {
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue(KeychainHelper.deviceID, forHTTPHeaderField: "X-XSign-Device")
 
-        var attempt = 0
-        while true {
-            attempt += 1
-            try Task.checkCancellation()
-            var failure = ""
-            do {
-                let (data, response) = try await SignUploadSession.shared.upload(
-                    request,
-                    fromFile: file,
-                    jobID: "chunk:\(r.localJobID):\(index)"
-                ) { sent, _ in
-                    reporter.report(sent: progress.set(index, min(sent, expected)), expected: progress.total)
-                }
-                if (200...299).contains(response.statusCode) {
-                    reporter.report(sent: progress.set(index, expected), expected: progress.total)
-                    try? FileManager.default.removeItem(at: file)
-                    return
-                }
-                failure = serverMessage(status: response.statusCode, data: data)
-                // Sem volta: o trabalho sumiu do servidor ou é de outro aparelho.
-                if [403, 404, 410, 413].contains(response.statusCode) {
-                    throw SignFailure(step: .upload, message: failure)
-                }
-            } catch let error as SignFailure {
-                throw error
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error as URLError where error.code == .cancelled {
-                throw CancellationError()
-            } catch {
-                failure = error.localizedDescription
+        try Task.checkCancellation()
+        var failure = ""
+        do {
+            let (data, response) = try await SignUploadSession.shared.upload(
+                request,
+                fromFile: file,
+                jobID: "chunk:\(r.localJobID):\(index)"
+            ) { sent, _ in
+                reporter.report(sent: progress.set(index, min(sent, expected)), expected: progress.total)
             }
-
-            reporter.report(sent: progress.set(index, 0), expected: progress.total)
-            if attempt >= 6 {
-                throw SignFailure(step: .upload, message: L.tr("signlog.error.chunk", index + 1, failure))
+            if (200...299).contains(response.statusCode) {
+                reporter.report(sent: progress.set(index, expected), expected: progress.total)
+                try? FileManager.default.removeItem(at: file)
+                return nil
             }
-            emitter.log(L.tr("signlog.upload.retry", index + 1, failure), .warning)
-            try await Task.sleep(nanoseconds: UInt64(attempt) * 3_000_000_000)
+            failure = serverMessage(status: response.statusCode, data: data)
+            // Sem volta: o trabalho sumiu do servidor ou é de outro aparelho.
+            if [403, 404, 410, 413].contains(response.statusCode) {
+                throw SignFailure(step: .upload, message: failure)
+            }
+        } catch let error as SignFailure {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            failure = error.localizedDescription
         }
+        reporter.report(sent: progress.set(index, 0), expected: progress.total)
+        return failure
     }
 
     /// Acompanha o trabalho até o servidor terminar. Cada consulta espera até

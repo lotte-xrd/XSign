@@ -1,6 +1,6 @@
 {
-  "version": "1.4.4",
-  "build": "10",
+  "version": "1.4.5",
+  "build": "11",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.4.4: assinar apps grandes em internet lenta (4G, Wi-Fi fraco) não dá mais \"HTTP 524\" no envio. O XSign agora manda poucas partes da IPA por vez e ajusta pela velocidade da sua conexão, em vez de mandar todas juntas e o envio cair no meio."
+  "notes": "XSign 1.4.5: envio de apps grandes muito mais estável em internet lenta (4G, Wi-Fi fraco). O XSign manda no máximo 2 partes da IPA por vez e, se uma parte falhar, passa a mandar uma de cada vez e tenta de novo, em vez de o envio cair com \"HTTP 524\"."
 }
