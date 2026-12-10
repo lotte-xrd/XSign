@@ -36,7 +36,8 @@ struct LocalSigningService: SigningService {
     private static let zsignLock = NSLock()
 
     func sign(app: AppItem, certificate: Certificate, options: SignOptions) -> AsyncStream<SignProgress> {
-        AsyncStream { continuation in
+        // Cada item é o estado inteiro: se a tela atrasar, só os mais novos importam.
+        AsyncStream(bufferingPolicy: .bufferingNewest(8)) { continuation in
             let job = Task.detached(priority: .userInitiated) {
                 await Self.run(app: app, certificate: certificate, options: options, continuation: continuation)
             }
@@ -417,12 +418,30 @@ struct LocalSigningService: SigningService {
     /// Mostra o andamento de uma operação do ZIPFoundation na barra.
     private static func withProgress(emitter: SignEmitter, from start: Double, to end: Double,
                                      _ work: (Progress) throws -> Void) throws {
+        // O ZIPFoundation avisa a cada pedacinho (dezenas de milhares de vezes
+        // numa IPA grande). Repassar todos travava a tela e o iOS fechava o app:
+        // só passa adiante quando muda 1 ponto percentual.
         let progress = Progress()
+        let last = PercentGate()
         let observation = progress.observe(\.fractionCompleted, options: [.new]) { p, _ in
+            guard last.advance(to: Int(p.fractionCompleted * 100)) else { return }
             emitter.fraction(start + (end - start) * p.fractionCompleted)
         }
         defer { observation.invalidate() }
         try work(progress)
+    }
+
+    /// Deixa passar só quando o percentual sobe.
+    private final class PercentGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = -1
+        func advance(to percent: Int) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard percent > value else { return false }
+            value = percent
+            return true
+        }
     }
 
     private static func download(_ url: URL, into directory: URL, emitter: SignEmitter) async throws -> URL {

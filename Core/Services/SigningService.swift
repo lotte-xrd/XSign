@@ -47,7 +47,13 @@ final class SignEmitter: @unchecked Sendable {
 
     /// A barra só anda para a frente.
     func fraction(_ value: Double) {
-        update { $0.fraction = max($0.fraction, min(value, 1)) }
+        // Mudança menor que 0,2% não vale um redesenho da tela.
+        lock.lock()
+        let current = progress.fraction
+        lock.unlock()
+        let target = min(value, 1)
+        guard target >= 1 || target - current >= 0.002 else { return }
+        update { $0.fraction = max($0.fraction, target) }
     }
 
     func fail(_ kind: SignStepKind, _ message: String) {

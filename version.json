@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "build": "12",
+  "version": "1.5.1",
+  "build": "13",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.5.0: o XSign agora assina os apps no próprio iPhone, sem enviar a IPA para o servidor. Fica muito mais rápido, principalmente no 4G, e acaba o erro \"HTTP 524\" no envio. A instalação também sai direto do iPhone. Dá para voltar a assinar pelo servidor em Ajustes > Assinar no iPhone."
+  "notes": "XSign 1.5.1: corrige o XSign fechando sozinho em \"Extraindo o pacote\" ao assinar apps grandes no iPhone. O XSign assina os apps no próprio iPhone, sem enviar a IPA para o servidor (Ajustes > Assinar no iPhone)."
 }
