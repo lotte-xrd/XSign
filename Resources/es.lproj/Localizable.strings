@@ -646,4 +646,6 @@
 "signlog.local.icon" = "Nuevo icono aplicado";
 "signlog.local.error.sign" = "La firma en el iPhone falló. Revisa que el certificado (.p12) y la contraseña sean correctos. Si sigue fallando, desactiva \"Firmar en el iPhone\" en Ajustes para firmar en el servidor.";
 "signlog.local.error.space" = "No hay espacio libre en el iPhone para abrir y firmar esta app. Libera espacio e inténtalo de nuevo.";
-"install.local.missing" = "El archivo firmado ya no está en el iPhone. Vuelve a firmar la app.";
+"install.local.missing" = "El archivo firmado ya no está en el iPhone. Vuelve a firmar la app.";"signlog.local.resources" = "IPA de %@ · libre en el iPhone: %@ de espacio, %@ de memoria";
+"signlog.local.extractProgress" = "Abierto %ld%% · memoria libre %@";
+"signlog.local.memory" = "Memoria libre: %@";

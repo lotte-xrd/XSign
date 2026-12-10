@@ -646,4 +646,6 @@
 "signlog.local.icon" = "New icon applied";
 "signlog.local.error.sign" = "Signing on iPhone failed. Check that the certificate (.p12) and password are right. If it keeps failing, turn off \"Sign on iPhone\" in Settings to sign on the server.";
 "signlog.local.error.space" = "Not enough free space on this iPhone to open and sign this app. Free up space and try again.";
-"install.local.missing" = "The signed file is no longer on this iPhone. Sign the app again.";
+"install.local.missing" = "The signed file is no longer on this iPhone. Sign the app again.";"signlog.local.resources" = "IPA of %@ · free on iPhone: %@ storage, %@ memory";
+"signlog.local.extractProgress" = "Opened %ld%% · free memory %@";
+"signlog.local.memory" = "Free memory: %@";

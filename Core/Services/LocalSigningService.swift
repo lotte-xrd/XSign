@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 import ZIPFoundation
 import Zsign
@@ -135,9 +136,8 @@ struct LocalSigningService: SigningService {
             emitter.log(L.tr("signlog.extracting"))
             let unzipDir = workDir.appendingPathComponent("unpacked", isDirectory: true)
             try fm.createDirectory(at: unzipDir, withIntermediateDirectories: true)
-            try withProgress(emitter: emitter, from: 0.20, to: 0.45) { progress in
-                try fm.unzipItem(at: sourceIPA, to: unzipDir, skipCRC32: true, progress: progress)
-            }
+            emitter.log(L.tr("signlog.local.resources", sizeString(of: sourceIPA), freeDiskString(), memoryString()), .detail)
+            try extract(sourceIPA, to: unzipDir, emitter: emitter, from: 0.20, to: 0.45)
             if sourceIPA.path.hasPrefix(workDir.path) { try? fm.removeItem(at: sourceIPA) }
             guard let appDir = findAppBundle(in: unzipDir) else {
                 throw Failure(step: .extract, message: L.tr("signlog.error.noApp"))
@@ -207,6 +207,7 @@ struct LocalSigningService: SigningService {
             }
             let signSeconds = Date().timeIntervalSince(t4)
             emitter.log(L.tr("signlog.local.signed", String(format: "%.1f", signSeconds)), .success)
+            emitter.log(L.tr("signlog.local.memory", memoryString()), .detail)
             emitter.step(.signLocal, .done(seconds: signSeconds))
             emitter.fraction(0.82)
             try Task.checkCancellation()
@@ -226,10 +227,7 @@ struct LocalSigningService: SigningService {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let output = Paths.signed.appendingPathComponent(
                 "\(safeName.isEmpty ? "app" : safeName)-\(UUID().uuidString.prefix(8)).ipa")
-            try withProgress(emitter: emitter, from: 0.82, to: 0.98) { progress in
-                try fm.zipItem(at: unzipDir.appendingPathComponent("Payload", isDirectory: true),
-                               to: output, shouldKeepParent: true, compressionMethod: .none, progress: progress)
-            }
+            try pack(unzipDir, to: output, emitter: emitter, from: 0.82, to: 0.98)
             try? fm.removeItem(at: unzipDir)
             let outputSize = fileSize(of: output)
             emitter.log(L.tr("signlog.packed", sizeString(of: output)), .detail)
@@ -429,6 +427,85 @@ struct LocalSigningService: SigningService {
         }
         defer { observation.invalidate() }
         try work(progress)
+    }
+
+    /// Abre a IPA arquivo por arquivo, cada um no seu autoreleasepool: numa
+    /// tarefa em segundo plano a memória temporária só é liberada no fim do
+    /// pool, e uma IPA grande inteira acumulava memória até o iOS fechar o app.
+    private static func extract(_ ipa: URL, to dest: URL, emitter: SignEmitter,
+                                from start: Double, to end: Double) throws {
+        let archive = try Archive(url: ipa, accessMode: .read)
+        let entries = Array(archive)
+        let total = max(entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }, 1)
+        let base = dest.standardizedFileURL.path
+        var done: Int64 = 0
+        var lastPercent = -1
+        for entry in entries {
+            try Task.checkCancellation()
+            let target = dest.appendingPathComponent(entry.path).standardizedFileURL
+            // Nada de "../" saindo da pasta de trabalho.
+            guard target.path.hasPrefix(base + "/") else { continue }
+            try autoreleasepool {
+                _ = try archive.extract(entry, to: target, skipCRC32: true)
+            }
+            done += Int64(entry.uncompressedSize)
+            let percent = Int(Double(done) * 100 / Double(total))
+            if percent > lastPercent {
+                lastPercent = percent
+                emitter.fraction(start + (end - start) * Double(done) / Double(total))
+                if percent % 25 == 0 {
+                    emitter.log(L.tr("signlog.local.extractProgress", percent, memoryString()), .detail)
+                }
+            }
+        }
+    }
+
+    /// Monta a IPA (Payload/…) sem compressão, um arquivo por vez.
+    private static func pack(_ root: URL, to output: URL, emitter: SignEmitter,
+                             from start: Double, to end: Double) throws {
+        let fm = FileManager.default
+        try? fm.removeItem(at: output)
+        let archive = try Archive(url: output, accessMode: .create)
+        let payload = root.appendingPathComponent("Payload", isDirectory: true)
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
+        var items: [(path: String, size: Int64)] = []
+        let rootPath = root.standardizedFileURL.path + "/"
+        items.append(("Payload/", 0))
+        if let walker = fm.enumerator(at: payload, includingPropertiesForKeys: keys) {
+            for case let url as URL in walker {
+                let values = try? url.resourceValues(forKeys: Set(keys))
+                var relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count))
+                if values?.isDirectory == true && values?.isSymbolicLink != true { relative += "/" }
+                items.append((relative, Int64(values?.fileSize ?? 0)))
+            }
+        }
+        let total = max(items.reduce(Int64(0)) { $0 + $1.size }, 1)
+        var done: Int64 = 0
+        var lastPercent = -1
+        for item in items {
+            try Task.checkCancellation()
+            let path = item.path.hasSuffix("/") ? String(item.path.dropLast()) : item.path
+            try autoreleasepool {
+                try archive.addEntry(with: path, relativeTo: root, compressionMethod: .none)
+            }
+            done += item.size
+            let percent = Int(Double(done) * 100 / Double(total))
+            if percent > lastPercent {
+                lastPercent = percent
+                emitter.fraction(start + (end - start) * Double(done) / Double(total))
+            }
+        }
+    }
+
+    private static func memoryString() -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(os_proc_available_memory()), countStyle: .memory)
+    }
+
+    private static func freeDiskString() -> String {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let free = (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+        return ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
     }
 
     /// Deixa passar só quando o percentual sobe.

@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
-  "build": "13",
+  "version": "1.5.2",
+  "build": "14",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.5.1: corrige o XSign fechando sozinho em \"Extraindo o pacote\" ao assinar apps grandes no iPhone. O XSign assina os apps no próprio iPhone, sem enviar a IPA para o servidor (Ajustes > Assinar no iPhone)."
+  "notes": "XSign 1.5.2: abrir e montar apps grandes ao assinar no iPhone gasta bem menos memória (o XSign fechava sozinho em apps grandes). O log da assinatura agora mostra a memória livre do iPhone."
 }

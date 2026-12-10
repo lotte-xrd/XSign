@@ -646,4 +646,6 @@
 "signlog.local.icon" = "Ícone novo aplicado";
 "signlog.local.error.sign" = "A assinatura no iPhone falhou. Confira se o certificado (.p12) e a senha estão certos. Se continuar, desligue \"Assinar no iPhone\" em Ajustes para assinar pelo servidor.";
 "signlog.local.error.space" = "Sem espaço livre no iPhone para abrir e assinar este app. Libere espaço e tente de novo.";
-"install.local.missing" = "O arquivo assinado não está mais no iPhone. Assine o app de novo.";
+"install.local.missing" = "O arquivo assinado não está mais no iPhone. Assine o app de novo.";"signlog.local.resources" = "IPA de %@ · livre no iPhone: %@ de espaço, %@ de memória";
+"signlog.local.extractProgress" = "Aberto %ld%% · memória livre %@";
+"signlog.local.memory" = "Memória livre: %@";
