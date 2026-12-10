@@ -174,13 +174,11 @@ struct LocalSigningService: SigningService {
             }
 
             // 5. Assinar com o zsign
-            // Perfis com App ID explícito (como os da loja) só instalam com o
-            // Bundle ID deles; igual ao servidor.
+            // Mantém o Bundle ID do app (como o Feather): forçar o ID do perfil
+            // fazia todo app assinado ganhar o mesmo ID do próprio XSign, e o
+            // iOS tentava instalar no lugar dele. Só troca se a pessoa pedir.
             var bundleArg = ""
-            if let explicit = explicitBundleID(provData) {
-                bundleArg = explicit
-                if explicit != customBundle { emitter.log(L.tr("signlog.local.profileBundle", explicit), .detail) }
-            } else if !customBundle.isEmpty, customBundle != originalBundle {
+            if !customBundle.isEmpty, customBundle != originalBundle {
                 bundleArg = customBundle
             }
             let nameArg = (!customName.isEmpty && customName != originalName) ? customName : ""
@@ -398,20 +396,6 @@ struct LocalSigningService: SigningService {
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { return [:] }
         return plist
-    }
-
-    /// Bundle ID que um perfil com App ID explícito exige; nil para curinga.
-    private static func explicitBundleID(_ provData: Data) -> String? {
-        let text = String(decoding: provData, as: UTF8.self)
-        guard let start = text.range(of: "<?xml"), let end = text.range(of: "</plist>", range: start.lowerBound..<text.endIndex)
-        else { return nil }
-        let xml = Data(text[start.lowerBound..<end.upperBound].utf8)
-        guard let plist = try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any],
-              let ent = plist["Entitlements"] as? [String: Any],
-              let appID = ent["application-identifier"] as? String,
-              let dot = appID.firstIndex(of: ".") else { return nil }
-        let bundle = String(appID[appID.index(after: dot)...])
-        return bundle.isEmpty || bundle.contains("*") ? nil : bundle
     }
 
     // MARK: Auxiliares

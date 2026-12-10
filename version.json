@@ -1,6 +1,6 @@
 {
-  "version": "1.5.4",
-  "build": "16",
+  "version": "1.5.5",
+  "build": "17",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.5.4: corrige o erro \"a IPA não contém Payload/*.app\" ao assinar no iPhone. O XSign assina e instala direto do iPhone, sem enviar a IPA para o servidor."
+  "notes": "XSign 1.5.5: ao assinar no iPhone, o app mantém o próprio Bundle ID (antes ganhava o ID do certificado e tentava instalar no lugar do XSign). O XSign assina e instala direto do iPhone, sem enviar a IPA para o servidor."
 }
