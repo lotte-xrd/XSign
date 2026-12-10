@@ -649,3 +649,4 @@
 "install.local.missing" = "El archivo firmado ya no está en el iPhone. Vuelve a firmar la app.";"signlog.local.resources" = "IPA de %@ · libre en el iPhone: %@ de espacio, %@ de memoria";
 "signlog.local.extractProgress" = "Abierto %ld%% · memoria libre %@";
 "signlog.local.memory" = "Memoria libre: %@";
+"signlog.local.extracted" = "%ld de %ld elementos extraídos";

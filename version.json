@@ -1,6 +1,6 @@
 {
-  "version": "1.5.3",
-  "build": "15",
+  "version": "1.5.4",
+  "build": "16",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.5.3: corrige o XSign fechando sozinho ao assinar no iPhone. Agora o app assina e instala direto do iPhone, sem enviar a IPA para o servidor."
+  "notes": "XSign 1.5.4: corrige o erro \"a IPA não contém Payload/*.app\" ao assinar no iPhone. O XSign assina e instala direto do iPhone, sem enviar a IPA para o servidor."
 }

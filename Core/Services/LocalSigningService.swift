@@ -440,14 +440,18 @@ struct LocalSigningService: SigningService {
         let archive = try Archive(url: ipa, accessMode: .read)
         let entries = Array(archive)
         let total = max(entries.reduce(Int64(0)) { $0 + Int64($1.uncompressedSize) }, 1)
-        let base = dest.standardizedFileURL.path
         var done: Int64 = 0
         var lastPercent = -1
+        var extracted = 0
         for entry in entries {
             try Task.checkCancellation()
-            let target = dest.appendingPathComponent(entry.path).standardizedFileURL
-            // Nada de "../" saindo da pasta de trabalho.
-            guard target.path.hasPrefix(base + "/") else { continue }
+            // Nada de "../" ou caminho absoluto saindo da pasta de trabalho.
+            // (Não comparar caminhos "padronizados": no iOS a mesma pasta aparece
+            // como /private/var/… e /var/…, e aí todo arquivo era pulado.)
+            let parts = entry.path.split(separator: "/")
+            guard !entry.path.hasPrefix("/"), !parts.contains(".."), !parts.isEmpty else { continue }
+            let target = dest.appendingPathComponent(entry.path)
+            extracted += 1
             try autoreleasepool {
                 _ = try archive.extract(entry, to: target, skipCRC32: true)
             }
@@ -461,6 +465,7 @@ struct LocalSigningService: SigningService {
                 }
             }
         }
+        emitter.log(L.tr("signlog.local.extracted", extracted, entries.count), .detail)
     }
 
     /// Monta a IPA (Payload/…) sem compressão, um arquivo por vez.
@@ -470,16 +475,13 @@ struct LocalSigningService: SigningService {
         try? fm.removeItem(at: output)
         let archive = try Archive(url: output, accessMode: .create)
         let payload = root.appendingPathComponent("Payload", isDirectory: true)
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
-        var items: [(path: String, size: Int64)] = []
-        let rootPath = root.standardizedFileURL.path + "/"
-        items.append(("Payload/", 0))
-        if let walker = fm.enumerator(at: payload, includingPropertiesForKeys: keys) {
-            for case let url as URL in walker {
-                let values = try? url.resourceValues(forKeys: Set(keys))
-                var relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count))
-                if values?.isDirectory == true && values?.isSymbolicLink != true { relative += "/" }
-                items.append((relative, Int64(values?.fileSize ?? 0)))
+        // Caminhos relativos direto do enumerador (sem cortar prefixo de caminho
+        // absoluto, que no iOS pode vir com ou sem /private).
+        var items: [(path: String, size: Int64)] = [("Payload", 0)]
+        if let walker = fm.enumerator(atPath: payload.path) {
+            while let relative = walker.nextObject() as? String {
+                let size = (walker.fileAttributes?[.size] as? NSNumber)?.int64Value ?? 0
+                items.append(("Payload/" + relative, size))
             }
         }
         let total = max(items.reduce(Int64(0)) { $0 + $1.size }, 1)
@@ -487,9 +489,8 @@ struct LocalSigningService: SigningService {
         var lastPercent = -1
         for item in items {
             try Task.checkCancellation()
-            let path = item.path.hasSuffix("/") ? String(item.path.dropLast()) : item.path
             try autoreleasepool {
-                try archive.addEntry(with: path, relativeTo: root, compressionMethod: .none)
+                try archive.addEntry(with: item.path, relativeTo: root, compressionMethod: .none)
             }
             done += item.size
             let percent = Int(Double(done) * 100 / Double(total))
