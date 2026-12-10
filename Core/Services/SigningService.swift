@@ -457,9 +457,17 @@ struct RemoteSigningService: SigningService {
         }
     }
 
-    /// Envia o .ipa em partes (o Cloudflare recusa pedidos acima de 100 MB).
-    /// Todas as partes entram de uma vez na sessão em segundo plano, então o
-    /// envio continua mesmo com o XSign fora da tela.
+    /// Partes enviadas ao mesmo tempo no começo do envio.
+    static let initialChunkWindow = 2
+    /// Mais partes que isso ao mesmo tempo não acelera (a conexão já está cheia).
+    static let maxChunkWindow = 8
+    /// Quanto cada parte deve levar: bem abaixo dos ~100 s em que o Cloudflare corta.
+    static let targetChunkSeconds: Double = 30
+
+    /// Envia o .ipa em partes (o Cloudflare recusa pedidos acima de 100 MB e
+    /// corta pedidos que ficam abertos mais de ~100 s). As partes que já estão no
+    /// ar continuam na sessão em segundo plano se o XSign sair da tela; as próximas
+    /// saem quando ele voltar.
     private static func uploadChunks(
         of ipa: URL,
         size: Int64,
@@ -500,16 +508,41 @@ struct RemoteSigningService: SigningService {
         reporter.report(sent: 0, expected: size)
 
         let started = Date()
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for index in 0..<count {
+        // Poucas partes no ar de cada vez. Com todas juntas, a banda é dividida entre
+        // elas e cada parte fica aberta pelo envio inteiro; numa conexão lenta isso
+        // passa dos ~100 s do Cloudflare e todas caem com HTTP 524. Começa com
+        // `initialChunkWindow` e ajusta pela velocidade medida para que cada parte
+        // leve uns `targetChunkSeconds`.
+        try await withThrowingTaskGroup(of: TimeInterval.self) { group in
+            func chunkTask(_ index: Int) -> @Sendable () async throws -> TimeInterval {
                 let file = files[index]
                 let expected = min(chunkSize, size - Int64(index) * chunkSize)
-                group.addTask {
+                return {
+                    let begin = Date()
                     try await Self.uploadChunk(index: index, file: file, expected: expected, jobID: job.id,
-                                          request: r, progress: progress, reporter: reporter, emitter: emitter)
+                                               request: r, progress: progress, reporter: reporter, emitter: emitter)
+                    return Date().timeIntervalSince(begin)
                 }
             }
-            try await group.waitForAll()
+            var window = min(Self.initialChunkWindow, count)
+            var next = 0
+            var finished = 0
+            while next < window {
+                group.addTask(operation: chunkTask(next))
+                next += 1
+            }
+            while let seconds = try await group.next() {
+                // Banda total ≈ partes no ar × tamanho da parte ÷ tempo de uma parte.
+                let inFlight = Double(max(next - finished, 1))
+                let bytesPerSecond = inFlight * Double(chunkSize) / max(seconds, 0.5)
+                let ideal = Int(Self.targetChunkSeconds * bytesPerSecond / Double(chunkSize))
+                window = min(max(ideal, 1), Self.maxChunkWindow)
+                finished += 1
+                while next < count && next - finished < window {
+                    group.addTask(operation: chunkTask(next))
+                    next += 1
+                }
+            }
         }
         let seconds = Date().timeIntervalSince(started)
         emitter.log(L.tr("signlog.upload.done", sizeText, String(format: "%.1f", seconds)), .success)
@@ -569,11 +602,11 @@ struct RemoteSigningService: SigningService {
             }
 
             reporter.report(sent: progress.set(index, 0), expected: progress.total)
-            if attempt >= 4 {
+            if attempt >= 6 {
                 throw SignFailure(step: .upload, message: L.tr("signlog.error.chunk", index + 1, failure))
             }
             emitter.log(L.tr("signlog.upload.retry", index + 1, failure), .warning)
-            try await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
+            try await Task.sleep(nanoseconds: UInt64(attempt) * 3_000_000_000)
         }
     }
 

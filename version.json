@@ -1,6 +1,6 @@
 {
-  "version": "1.4.3",
-  "build": "9",
+  "version": "1.4.4",
+  "build": "10",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.4.3: o certificado com que você instalou o XSign agora aparece sozinho em Certificados, mesmo se já havia outros, e fica marcado como em uso. A importação de certificados foi refeita: o .zip, o .p12 e o .mobileprovision abrem nos iPhones com iOS 16 e 17 (antes dava \"senha incorreta\" com a senha certa), a senha é encontrada sozinha nos arquivos que vêm junto e, quando não é, o app pede para você digitar em vez de falhar."
+  "notes": "XSign 1.4.4: assinar apps grandes em internet lenta (4G, Wi-Fi fraco) não dá mais \"HTTP 524\" no envio. O XSign agora manda poucas partes da IPA por vez e ajusta pela velocidade da sua conexão, em vez de mandar todas juntas e o envio cair no meio."
 }
