@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
-  "build": "11",
+  "version": "1.5.0",
+  "build": "12",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.4.5: envio de apps grandes muito mais estável em internet lenta (4G, Wi-Fi fraco). O XSign manda no máximo 2 partes da IPA por vez e, se uma parte falhar, passa a mandar uma de cada vez e tenta de novo, em vez de o envio cair com \"HTTP 524\"."
+  "notes": "XSign 1.5.0: o XSign agora assina os apps no próprio iPhone, sem enviar a IPA para o servidor. Fica muito mais rápido, principalmente no 4G, e acaba o erro \"HTTP 524\" no envio. A instalação também sai direto do iPhone. Dá para voltar a assinar pelo servidor em Ajustes > Assinar no iPhone."
 }

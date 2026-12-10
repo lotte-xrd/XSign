@@ -211,10 +211,11 @@ struct SignOptions: Codable, Hashable {
 }
 
 enum SignStepKind: String, Codable, CaseIterable {
-    case prepare, extract, modify, inject, pack, upload, sign, install
+    case prepare, extract, modify, inject, pack, upload, sign, install, signLocal
 
     var label: String {
         switch self {
+        case .signLocal: return L.tr("sign.step.signLocal")
         case .prepare: return L.tr("sign.step.prepare")
         case .upload:  return L.tr("sign.step.upload")
         case .extract: return L.tr("sign.step.extract")

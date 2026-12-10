@@ -632,3 +632,18 @@
 "certimport.pairOK" = "The .p12 and the profile match";
 "cert.installedWith" = "This XSign was installed with it";
 "cert.serverLinked" = "The .p12 stays on the server, which signs for you";
+
+/* On-device signing (1.5.0) */
+"sign.step.signLocal" = "Sign on iPhone";
+"settings.signOnDevice" = "Sign on iPhone";
+"settings.signOnDevice.footer" = "Apps are signed right here, without uploading the IPA to the server: much faster, especially on cellular. Certificates without the .p12 on this device are still signed on the server.";
+"signlog.local.start" = "Signing on iPhone: the IPA is not sent to any server";
+"signlog.local.signing" = "Signing %@…";
+"signlog.local.signed" = "Signed on iPhone in %@ s";
+"signlog.local.ready" = "Ready to install straight from this iPhone";
+"signlog.local.profileBundle" = "This certificate only accepts the Bundle ID %@: using it";
+"signlog.local.removed" = "Removed: %@";
+"signlog.local.icon" = "New icon applied";
+"signlog.local.error.sign" = "Signing on iPhone failed. Check that the certificate (.p12) and password are right. If it keeps failing, turn off \"Sign on iPhone\" in Settings to sign on the server.";
+"signlog.local.error.space" = "Not enough free space on this iPhone to open and sign this app. Free up space and try again.";
+"install.local.missing" = "The signed file is no longer on this iPhone. Sign the app again.";

@@ -97,7 +97,8 @@ final class AppState: ObservableObject {
     let sourceService = SourceService()
     let certificateService = CertificateService()
     let installService: InstallService = OTAInstallService()
-    let signingService: SigningService = RemoteSigningService()
+    /// No iPhone quando dá; no servidor para certificados sem .p12 no aparelho.
+    let signingService: SigningService = HybridSigningService()
     /// Compra de certificado dentro do app (Features/CertShop).
     let certShop: CertShopController
 
@@ -411,6 +412,8 @@ final class AppState: ObservableObject {
     }
 
     private func installLinkIsAlive(_ item: AppItem) async -> Bool {
+        // Assinado no iPhone: vale enquanto o arquivo estiver no aparelho.
+        if let url = item.installURL, LocalInstall.isLocal(url) { return LocalInstall.fileExists(url) }
         if let expiresAt = item.expiresAt, expiresAt.timeIntervalSinceNow < 120 { return false }
         guard let manifest = Self.manifestURL(fromInstallURL: item.installURL) else { return true }
         var request = URLRequest(url: manifest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -1119,10 +1122,17 @@ struct Settings: Codable {
     var appIcon = "graphite"
     /// Opcional para não quebrar a leitura de ajustes salvos por versões antigas.
     var notifyDownloadsPref: Bool?
+    /// Assinar no próprio iPhone (padrão) em vez de enviar a IPA ao servidor.
+    var signOnDevicePref: Bool?
 
     var notifyDownloads: Bool {
         get { notifyDownloadsPref ?? true }
         set { notifyDownloadsPref = newValue }
+    }
+
+    var signOnDevice: Bool {
+        get { signOnDevicePref ?? true }
+        set { signOnDevicePref = newValue }
     }
 
     static func load() -> Settings {

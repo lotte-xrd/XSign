@@ -9,7 +9,7 @@ protocol InstallService {
 
 struct OTAInstallService: InstallService {
     func install(ipaPath: String, bundleID: String, version: String, title: String) async throws {
-        if ipaPath.hasPrefix("itms-services://") || ipaPath.hasPrefix("https://") {
+        if ipaPath.hasPrefix("itms-services://") || ipaPath.hasPrefix("https://") || LocalInstall.isLocal(ipaPath) {
             try await openInstallURL(ipaPath)
             return
         }
@@ -21,7 +21,11 @@ struct OTAInstallService: InstallService {
     }
 
     func openInstallURL(_ installURLString: String) async throws {
-        guard let url = URL(string: installURLString) else {
+        // Assinado no iPhone: a IPA sai do servidor local do próprio app.
+        let resolved = LocalInstall.isLocal(installURLString)
+            ? try await LocalInstall.itmsURL(for: installURLString).absoluteString
+            : installURLString
+        guard let url = URL(string: resolved) else {
             throw NSError(
                 domain: "XSign.Install",
                 code: -2,

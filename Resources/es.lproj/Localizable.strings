@@ -632,3 +632,18 @@
 "certimport.pairOK" = "El .p12 y el perfil coinciden";
 "cert.installedWith" = "Este XSign se instaló con él";
 "cert.serverLinked" = "El .p12 queda en el servidor, que firma por ti";
+
+/* Firma en el iPhone (1.5.0) */
+"sign.step.signLocal" = "Firmar en el iPhone";
+"settings.signOnDevice" = "Firmar en el iPhone";
+"settings.signOnDevice.footer" = "La app se firma aquí mismo, sin subir el IPA al servidor: mucho más rápido, sobre todo con datos móviles. Los certificados sin el .p12 en el dispositivo se siguen firmando en el servidor.";
+"signlog.local.start" = "Firmando en el iPhone: el IPA no se envía a ningún servidor";
+"signlog.local.signing" = "Firmando %@…";
+"signlog.local.signed" = "Firmado en el iPhone en %@ s";
+"signlog.local.ready" = "Listo para instalar directo desde el iPhone";
+"signlog.local.profileBundle" = "Este certificado solo acepta el Bundle ID %@: se usa ese";
+"signlog.local.removed" = "Eliminado: %@";
+"signlog.local.icon" = "Nuevo icono aplicado";
+"signlog.local.error.sign" = "La firma en el iPhone falló. Revisa que el certificado (.p12) y la contraseña sean correctos. Si sigue fallando, desactiva \"Firmar en el iPhone\" en Ajustes para firmar en el servidor.";
+"signlog.local.error.space" = "No hay espacio libre en el iPhone para abrir y firmar esta app. Libera espacio e inténtalo de nuevo.";
+"install.local.missing" = "El archivo firmado ya no está en el iPhone. Vuelve a firmar la app.";

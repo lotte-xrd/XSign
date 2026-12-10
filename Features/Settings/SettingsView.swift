@@ -33,10 +33,15 @@ struct SettingsView: View {
                     .foregroundStyle(Color.graphite)
                 }
 
-                Section(L.tr("settings.signing")) {
+                Section {
                     NavigationLink(L.tr("settings.defaultOptions")) { SigningServerSettingsView() }
+                    Toggle(L.tr("settings.signOnDevice"), isOn: $app.settings.signOnDevice)
                     Toggle(L.tr("settings.installAfter"), isOn: $app.settings.installAfterSign)
                     Toggle(L.tr("settings.deleteAfter"), isOn: $app.settings.deleteOriginalAfterSign)
+                } header: {
+                    Text(L.tr("settings.signing"))
+                } footer: {
+                    Text(L.tr("settings.signOnDevice.footer"))
                 }
 
                 Section(L.tr("settings.general")) {
@@ -127,6 +132,7 @@ struct SettingsView: View {
             }
             .onChange(of: app.settings.appearance) { _ in app.settings.save() }
             .onChange(of: app.settings.installAfterSign) { _ in app.settings.save() }
+            .onChange(of: app.settings.signOnDevice) { _ in app.settings.save() }
             .onChange(of: app.settings.deleteOriginalAfterSign) { _ in app.settings.save() }
         }
     }
