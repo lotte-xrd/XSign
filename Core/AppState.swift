@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import ZIPFoundation
 
 /// Informações de nova versão retornadas pelo servidor ou GitHub.
 struct AppUpdateInfo: Identifiable, Codable, Equatable {
@@ -732,7 +733,8 @@ final class AppState: ObservableObject {
     @discardableResult
     func importResourcesWithHUD(urls: [URL]) async throws -> String? {
         guard !urls.isEmpty else { return nil }
-        let firstExt = urls.first?.pathExtension.lowercased() ?? ""
+        var firstExt = urls.first?.pathExtension.lowercased() ?? ""
+        if firstExt == "zip", let first = urls.first, Self.zipLooksLikeIPA(first) { firstExt = "ipa" }
         let hudLabel: String
         switch firstExt {
         case "ipa":
@@ -755,7 +757,10 @@ final class AppState: ObservableObject {
         try? await Task.sleep(nanoseconds: 450_000_000)
         // Arquivos de certificado escolhidos juntos (.p12 + .mobileprovision + .txt)
         // são lidos juntos, para achar o par e a senha.
-        let certificateURLs = urls.filter { Self.certificateExtensions.contains($0.pathExtension.lowercased()) }
+        // Um .zip com Payload/*.app dentro é uma IPA renomeada, não certificado.
+        let certificateURLs = urls.filter {
+            Self.certificateExtensions.contains($0.pathExtension.lowercased()) && !Self.zipLooksLikeIPA($0)
+        }
         var lastMsg: String?
         for u in urls where !certificateURLs.contains(u) {
             lastMsg = try importResource(url: u)
@@ -768,12 +773,27 @@ final class AppState: ObservableObject {
 
     static let certificateExtensions: Set<String> = ["zip", "p12", "pfx", "mobileprovision", "provisionprofile"]
 
+    /// .zip que na verdade é uma IPA: tem uma pasta Payload/Algo.app dentro.
+    /// Só lê o índice do zip, então é rápido mesmo em arquivo grande.
+    static func zipLooksLikeIPA(_ url: URL) -> Bool {
+        guard url.pathExtension.lowercased() == "zip" else { return false }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let archive = try? Archive(url: url, accessMode: .read) else { return false }
+        for entry in archive {
+            let parts = entry.path.split(separator: "/")
+            if parts.count >= 2, parts[0] == "Payload", parts[1].lowercased().hasSuffix(".app") { return true }
+        }
+        return false
+    }
+
     @discardableResult
     func importResource(url: URL) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        let ext = url.pathExtension.lowercased()
+        var ext = url.pathExtension.lowercased()
+        if ext == "zip", Self.zipLooksLikeIPA(url) { ext = "ipa" }
         switch ext {
         case "ipa":
             let item = try importIPA(from: url, origin: "Arquivos", downloadURL: nil, fallbackIconURL: nil, deleteSourceFile: false)
@@ -826,9 +846,12 @@ final class AppState: ObservableObject {
     ) throws -> AppItem {
         Paths.ensure()
         let appID = UUID()
-        let fileName = sourceURL.lastPathComponent.lowercased().hasSuffix(".ipa")
+        let lowerName = sourceURL.lastPathComponent.lowercased()
+        let fileName = lowerName.hasSuffix(".ipa")
             ? sourceURL.lastPathComponent
-            : "\(sourceURL.lastPathComponent).ipa"
+            : lowerName.hasSuffix(".zip")
+                ? "\(sourceURL.deletingPathExtension().lastPathComponent).ipa"
+                : "\(sourceURL.lastPathComponent).ipa"
         let destURL = Paths.unsigned.appendingPathComponent("\(appID.uuidString)-\(fileName)")
 
         if sourceURL.standardizedFileURL != destURL.standardizedFileURL {

@@ -650,3 +650,4 @@
 "signlog.local.extractProgress" = "Abierto %ld%% · memoria libre %@";
 "signlog.local.memory" = "Memoria libre: %@";
 "signlog.local.extracted" = "%ld de %ld elementos extraídos";
+"fm.notIPA" = "Este .zip no tiene una app dentro (Payload/*.app)";

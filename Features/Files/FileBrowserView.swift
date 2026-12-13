@@ -269,7 +269,7 @@ struct FileBrowserView: View {
             }
         }
 
-        if entry.ext == "ipa" {
+        if entry.ext == "ipa" || entry.isZip {
             Button { importIPA(entry.url) } label: { Label(L.tr("fm.importToApps"), systemImage: "square.stack.3d.up") }
         }
         if entry.isCertificateFile || entry.isZip {
@@ -445,8 +445,27 @@ struct FileBrowserView: View {
             openTarget = .preview(entry.url)
         } else if entry.isCertificateFile {
             openTarget = .certificate([entry.url])
+        } else if entry.ext == "ipa" {
+            importIPA(entry.url)
+        } else if entry.isZip {
+            // .zip pode ser uma IPA renomeada, um certificado ou outra coisa.
+            if AppState.zipLooksLikeIPA(entry.url) {
+                importIPA(entry.url)
+            } else if Self.zipHasCertificate(entry.url) {
+                openTarget = .certificate([entry.url])
+            } else {
+                extract(entry)
+            }
         } else {
             openTarget = .hex(entry.url)
+        }
+    }
+
+    private static func zipHasCertificate(_ url: URL) -> Bool {
+        guard let archive = try? Archive(url: url, accessMode: .read) else { return false }
+        return archive.contains { entry in
+            let ext = (entry.path as NSString).pathExtension.lowercased()
+            return ["p12", "pfx", "mobileprovision"].contains(ext)
         }
     }
 
@@ -566,6 +585,10 @@ struct FileBrowserView: View {
     }
 
     private func importIPA(_ url: URL) {
+        if url.pathExtension.lowercased() == "zip", !AppState.zipLooksLikeIPA(url) {
+            flash(L.tr("fm.notIPA"))
+            return
+        }
         do {
             let item = try app.importIPA(from: url, origin: L.tr("tab.files"), downloadURL: nil)
             flash(L.tr("fm.importedApp", item.name))

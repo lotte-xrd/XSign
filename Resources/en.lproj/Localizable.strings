@@ -650,3 +650,4 @@
 "signlog.local.extractProgress" = "Opened %ld%% · free memory %@";
 "signlog.local.memory" = "Free memory: %@";
 "signlog.local.extracted" = "%ld of %ld items extracted";
+"fm.notIPA" = "This .zip has no app inside (Payload/*.app)";
