@@ -14,7 +14,10 @@ struct FileEntry: Identifiable, Hashable {
     let childCount: Int
 
     var name: String { url.lastPathComponent }
-    var ext: String { url.pathExtension.lowercased() }
+    // "app.ipa 3" (download repetido do Safari) conta como "ipa".
+    var ext: String {
+        url.pathExtension.lowercased().replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
+    }
 
     static let textExtensions: Set<String> = [
         "txt", "json", "xml", "md", "log", "strings", "js", "css", "html", "htm", "sh",
@@ -449,13 +452,15 @@ struct FileBrowserView: View {
             importIPA(entry.url)
         } else if entry.isZip {
             // .zip pode ser uma IPA renomeada, um certificado ou outra coisa.
-            if AppState.zipLooksLikeIPA(entry.url) {
+            if AppState.looksLikeIPA(entry.url) {
                 importIPA(entry.url)
             } else if Self.zipHasCertificate(entry.url) {
                 openTarget = .certificate([entry.url])
             } else {
                 extract(entry)
             }
+        } else if AppState.looksLikeIPA(entry.url) {
+            importIPA(entry.url)
         } else {
             openTarget = .hex(entry.url)
         }
@@ -585,7 +590,7 @@ struct FileBrowserView: View {
     }
 
     private func importIPA(_ url: URL) {
-        if url.pathExtension.lowercased() == "zip", !AppState.zipLooksLikeIPA(url) {
+        if !AppState.looksLikeIPA(url) {
             flash(L.tr("fm.notIPA"))
             return
         }

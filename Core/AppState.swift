@@ -734,7 +734,7 @@ final class AppState: ObservableObject {
     func importResourcesWithHUD(urls: [URL]) async throws -> String? {
         guard !urls.isEmpty else { return nil }
         var firstExt = urls.first?.pathExtension.lowercased() ?? ""
-        if firstExt == "zip", let first = urls.first, Self.zipLooksLikeIPA(first) { firstExt = "ipa" }
+        if firstExt != "ipa", let first = urls.first, Self.looksLikeIPA(first) { firstExt = "ipa" }
         let hudLabel: String
         switch firstExt {
         case "ipa":
@@ -759,7 +759,7 @@ final class AppState: ObservableObject {
         // são lidos juntos, para achar o par e a senha.
         // Um .zip com Payload/*.app dentro é uma IPA renomeada, não certificado.
         let certificateURLs = urls.filter {
-            Self.certificateExtensions.contains($0.pathExtension.lowercased()) && !Self.zipLooksLikeIPA($0)
+            Self.certificateExtensions.contains($0.pathExtension.lowercased()) && !Self.looksLikeIPA($0)
         }
         var lastMsg: String?
         for u in urls where !certificateURLs.contains(u) {
@@ -773,13 +773,19 @@ final class AppState: ObservableObject {
 
     static let certificateExtensions: Set<String> = ["zip", "p12", "pfx", "mobileprovision", "provisionprofile"]
 
-    /// .zip que na verdade é uma IPA: tem uma pasta Payload/Algo.app dentro.
-    /// Só lê o índice do zip, então é rápido mesmo em arquivo grande.
-    static func zipLooksLikeIPA(_ url: URL) -> Bool {
-        guard url.pathExtension.lowercased() == "zip" else { return false }
+    /// Arquivo que é uma IPA pelo conteúdo (zip com Payload/Algo.app), seja qual
+    /// for o nome: .zip, ou "app.ipa 3", que é como o Safari salva um download
+    /// repetido. Só lê 4 bytes e o índice do zip, então é rápido.
+    static func looksLikeIPA(_ url: URL) -> Bool {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let archive = try? Archive(url: url, accessMode: .read) else { return false }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue,
+              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        let magic = handle.readData(ofLength: 4)
+        try? handle.close()
+        guard magic == Data([0x50, 0x4B, 0x03, 0x04]),
+              let archive = try? Archive(url: url, accessMode: .read) else { return false }
         for entry in archive {
             let parts = entry.path.split(separator: "/")
             if parts.count >= 2, parts[0] == "Payload", parts[1].lowercased().hasSuffix(".app") { return true }
@@ -793,7 +799,7 @@ final class AppState: ObservableObject {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
         var ext = url.pathExtension.lowercased()
-        if ext == "zip", Self.zipLooksLikeIPA(url) { ext = "ipa" }
+        if ext != "ipa", Self.looksLikeIPA(url) { ext = "ipa" }
         switch ext {
         case "ipa":
             let item = try importIPA(from: url, origin: "Arquivos", downloadURL: nil, fallbackIconURL: nil, deleteSourceFile: false)
@@ -846,12 +852,10 @@ final class AppState: ObservableObject {
     ) throws -> AppItem {
         Paths.ensure()
         let appID = UUID()
-        let lowerName = sourceURL.lastPathComponent.lowercased()
-        let fileName = lowerName.hasSuffix(".ipa")
-            ? sourceURL.lastPathComponent
-            : lowerName.hasSuffix(".zip")
-                ? "\(sourceURL.deletingPathExtension().lastPathComponent).ipa"
-                : "\(sourceURL.lastPathComponent).ipa"
+        // "app.ipa", "app.zip", "app.ipa 3" (download repetido do Safari) → "app.ipa"
+        let baseName = sourceURL.lastPathComponent.replacingOccurrences(
+            of: #"\.(ipa|zip)( \d+)?$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let fileName = "\(baseName).ipa"
         let destURL = Paths.unsigned.appendingPathComponent("\(appID.uuidString)-\(fileName)")
 
         if sourceURL.standardizedFileURL != destURL.standardizedFileURL {

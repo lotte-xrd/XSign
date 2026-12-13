@@ -1,6 +1,6 @@
 {
-  "version": "1.5.6",
-  "build": "18",
+  "version": "1.5.7",
+  "build": "19",
   "ipaUrl": "https://github.com/lotte-xrd/XSign/releases/download/latest/XSign-unsigned.ipa",
-  "notes": "XSign 1.5.6: tocar num .ipa (ou num .zip com app dentro) na aba Arquivos agora importa o app para Apps, em vez de abrir o visualizador de bytes. O XSign assina e instala direto do iPhone, sem enviar a IPA para o servidor."
+  "notes": "XSign 1.5.7: IPAs baixadas mais de uma vez no Safari (\"app.ipa 3\") e .zip com app dentro agora são reconhecidas pelo conteúdo e vão direto para Apps, pelo \"Abrir em XSign\" ou tocando nelas na aba Arquivos."
 }
